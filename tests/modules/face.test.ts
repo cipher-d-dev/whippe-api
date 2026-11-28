@@ -19,7 +19,7 @@ import { FaceProfile, FacePhotoStatus } from '../../src/modules/face/face.model'
 import { Intern } from '../../src/modules/interns/intern.model';
 import { getSettings } from '../../src/modules/settings/settings.service';
 import { similarity, matchScore, selfConsistency } from '../../src/modules/face/face.match';
-import { enrolFace, evaluateCheckInFace } from '../../src/modules/face/face.service';
+import { enrolFace, evaluateCheckInFace, summariseUserAgent } from '../../src/modules/face/face.service';
 import { enrolFaceSchema } from '../../src/modules/face/face.schema';
 
 // Deterministic 1024-number fingerprints: a "person" plus small noise.
@@ -102,6 +102,14 @@ describe('check-in face check', () => {
     const out = await evaluateCheckInFace(internId, { ...live(ref), liveness: { blink: false, real: 0.9, live: 0.9 } });
     expect(out.flagReasons).toContain('LIVENESS_FAILED');
   });
+
+  it('a normal photo the phone could not fingerprint is flagged for HR to compare by eye', async () => {
+    settings(true);
+    profile(FacePhotoStatus.APPROVED, [ref]);
+    const out = await evaluateCheckInFace(internId, { ...live(ref), descriptors: [], capture: 'PHOTO', liveness: { blink: false, real: 0, live: 0 } });
+    expect(out.flagReasons).toEqual(expect.arrayContaining(['LIVENESS_FAILED', 'FACE_NOT_CHECKED']));
+    expect(out.faceScore).toBeUndefined();
+  });
 });
 
 describe('enrolment', () => {
@@ -122,8 +130,31 @@ describe('enrolment', () => {
     expect(out.status).toBe(FacePhotoStatus.PENDING);
   });
 
+  it('no longer refuses a failed liveness check: it is saved for HR to check by eye', async () => {
+    await enrolFace('user-1', { photo: PHOTO, descriptors: [ref], liveness: { blink: false, real: 0.2, live: 0.3 }, consent: true });
+    const update = (FaceProfile.findOneAndUpdate as jest.Mock).mock.calls.at(-1)[1].$set;
+    expect(update).toMatchObject({ needsVisualCheck: true, capture: 'LIVE' });
+  });
+
+  it('accepts a normal photo with no fingerprints as a fallback', async () => {
+    const parsed = enrolFaceSchema.parse({ body: { photo: PHOTO, descriptors: [], liveness: { blink: false, real: 0, live: 0 }, capture: 'PHOTO', consent: true } });
+    await enrolFace('user-1', parsed.body);
+    const update = (FaceProfile.findOneAndUpdate as jest.Mock).mock.calls.at(-1)[1].$set;
+    expect(update).toMatchObject({ needsVisualCheck: true, capture: 'PHOTO', descriptors: [] });
+  });
+
   it('refuses frames of two different faces', async () => {
     await expect(enrolFace('user-1', { photo: PHOTO, descriptors: [ref, person(77)], liveness: { blink: true, real: 0.9, live: 0.9 }, consent: true }))
       .rejects.toMatchObject({ statusCode: 422 });
+  });
+});
+
+describe('phone labels for capture problems', () => {
+  it('names the phone, Android version and browser', () => {
+    expect(summariseUserAgent('Mozilla/5.0 (Linux; Android 11; TECNO KE5 Build/RP1A.200720.011) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.210 Mobile Safari/537.36'))
+      .toBe('TECNO KE5 · Android 11 · Chrome 120');
+    expect(summariseUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'))
+      .toBe('iOS 17.5 · Safari 17');
+    expect(summariseUserAgent('Mozilla/5.0 (Linux; Android 12; SM-A125F Build/SP1A; wv) AppleWebKit/537.36 Chrome/119.0 Mobile Safari/537.36')).toContain('(in-app browser)');
   });
 });

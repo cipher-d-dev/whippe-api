@@ -3,7 +3,7 @@ import { authenticate, getAuthUser } from '../../middleware/auth';
 import { authorize } from '../../middleware/authorize';
 import { Role } from '../auth/auth.types';
 import * as face from './face.service';
-import { enrolFaceSchema, reviewFaceSchema, listFaceSchema } from './face.schema';
+import { diagnosticSchema, enrolFaceSchema, reviewFaceSchema, listFaceSchema } from './face.schema';
 
 const router = Router();
 router.use(authenticate);
@@ -28,7 +28,19 @@ router.post('/me', authorize(Role.INTERN), wrap(async (req, res) => {
   res.status(201).json({ success: true, message: 'Face photo sent to HR.', data: { face: result } });
 }));
 
+// A phone reports why a capture failed (or that it fell back to a normal photo).
+router.post('/diagnostics', authorize(Role.INTERN), wrap(async (req, res) => {
+  const { body } = diagnosticSchema.parse({ body: req.body });
+  await face.recordDiagnostic(getAuthUser(req).id, body, req.headers['user-agent']);
+  res.status(201).json({ success: true });
+}));
+
 // ─── HR: review photos and check-in selfies ───────────────────────────────────
+
+router.get('/diagnostics', authorize(Role.HR), wrap(async (_req, res) => {
+  res.json({ success: true, data: { problems: await face.listDiagnostics(7) } });
+}));
+
 router.get('/', authorize(Role.HR), wrap(async (req, res) => {
   const { query } = listFaceSchema.parse({ query: req.query });
   res.json({ success: true, data: { photos: await face.listFacePhotos(query.status) } });

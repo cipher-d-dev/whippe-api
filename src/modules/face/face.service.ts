@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
-import { FaceProfile, FacePhotoStatus, IFaceProfileDocument } from './face.model';
-import { EnrolFaceInput, ReviewFaceInput, decodePhoto } from './face.schema';
+import { FaceDiagnostic, FaceProfile, FacePhotoStatus, IFaceProfileDocument } from './face.model';
+import { DiagnosticInput, EnrolFaceInput, ReviewFaceInput, decodePhoto } from './face.schema';
 import { matchScore, selfConsistency } from './face.match';
 import { Intern } from '../interns/intern.model';
 import { InternshipStatus } from '../interns/intern.types';
@@ -12,7 +12,7 @@ import { createError } from '../../middleware/error-handler';
 import { uploadPrivateFile, downloadFile, deleteFile } from '../../lib/appwrite';
 
 /** Enrolment frames that disagree this much are probably blurry or not one person. */
-const MIN_ENROLMENT_CONSISTENCY = 0.4;
+const MIN_ENROLMENT_CONSISTENCY = 0.3;
 /** Liveness scores (0–1) from the phone below this count as a failed liveness check. */
 const MIN_LIVENESS = 0.5;
 /** Completed interns' face data is deleted this long after completion. */
@@ -42,15 +42,17 @@ export async function getMyFace(userId: string) {
   return { ...publicView(profile), required: settings.faceCheck.enabled };
 }
 
-export async function enrolFace(userId: string, input: EnrolFaceInput) {
+export async function enrolFace(userId: string, raw: Omit<EnrolFaceInput, 'capture'> & { capture?: 'LIVE' | 'PHOTO' }) {
+  const input = { ...raw, capture: raw.capture ?? 'LIVE' as const };
   const intern = await internForUser(userId);
 
-  if (selfConsistency(input.descriptors) < MIN_ENROLMENT_CONSISTENCY) {
+  // A blurry live capture (frames that disagree) is retaken; a normal photo has one frame or none.
+  if (input.capture === 'LIVE' && input.descriptors.length > 1 && selfConsistency(input.descriptors) < MIN_ENROLMENT_CONSISTENCY) {
     throw createError('We couldn\'t get a clear photo. Find good light, hold the phone steady and try again.', 422);
   }
-  if (!input.liveness.blink || input.liveness.real < MIN_LIVENESS || input.liveness.live < MIN_LIVENESS) {
-    throw createError('That didn\'t look like a live camera picture. Take it again, looking straight at the camera.', 422);
-  }
+  // Liveness no longer blocks (it failed too often on everyday phones). HR checks these by eye.
+  const livenessPassed = input.liveness.blink && input.liveness.real >= MIN_LIVENESS && input.liveness.live >= MIN_LIVENESS;
+  const needsVisualCheck = input.capture === 'PHOTO' || !livenessPassed || input.descriptors.length === 0;
 
   const existing = await FaceProfile.findOne({ intern: intern._id }).select('+photoKey');
   if (existing?.status === FacePhotoStatus.APPROVED) {
@@ -70,6 +72,8 @@ export async function enrolFace(userId: string, input: EnrolFaceInput) {
         photoKey,
         descriptors: input.descriptors,
         liveness: input.liveness,
+        capture: input.capture,
+        needsVisualCheck,
         consentAt: now,
         submittedAt: now,
       },
@@ -106,6 +110,8 @@ export async function listFacePhotos(status?: string) {
     reviewedAt: r.reviewedAt ?? null,
     rejectionReason: r.rejectionReason ?? null,
     liveness: r.liveness ?? null,
+    capture: r.capture ?? 'LIVE',
+    needsVisualCheck: !!r.needsVisualCheck,
   }));
 }
 
@@ -183,7 +189,7 @@ export interface CheckInFaceResult {
  */
 export async function evaluateCheckInFace(
   internId: mongoose.Types.ObjectId,
-  face: { photo: string; descriptors: number[][]; liveness: { blink: boolean; real: number; live: number } } | undefined,
+  face: { photo: string; descriptors: number[][]; liveness: { blink: boolean; real: number; live: number }; capture?: 'LIVE' | 'PHOTO' } | undefined,
 ): Promise<CheckInFaceResult> {
   const settings = await getSettings();
   if (!settings.faceCheck.enabled) return { flagReasons: [] };
@@ -209,6 +215,11 @@ export async function evaluateCheckInFace(
   result.livenessPassed = face.liveness.blink && face.liveness.real >= MIN_LIVENESS && face.liveness.live >= MIN_LIVENESS;
   if (!result.livenessPassed) result.flagReasons.push('LIVENESS_FAILED');
 
+  // No fingerprints on one side (the phone couldn't run the face model): HR compares the photos by eye.
+  if (!face.descriptors.length || !profile.descriptors?.length) {
+    result.flagReasons.push('FACE_NOT_CHECKED');
+    return result;
+  }
   // Score is always recorded; it only flags once HR has approved the reference.
   result.faceScore = matchScore(face.descriptors, profile.descriptors);
   if (profile.status === FacePhotoStatus.APPROVED && result.faceScore < settings.faceCheck.threshold) {
@@ -241,4 +252,43 @@ export async function deleteExpiredFaceData(now = new Date()): Promise<number> {
     removed++;
   }
   return removed;
+}
+
+// ─── Capture problems ────────────────────────────────────────────────────────
+
+export async function recordDiagnostic(userId: string, input: DiagnosticInput, userAgent: string | undefined) {
+  const intern = await Intern.findOne({ user: userId }).select('_id').lean();
+  await FaceDiagnostic.create({ user: userId, intern: intern?._id, ...input, userAgent: userAgent?.slice(0, 300) });
+}
+
+/** Recent capture problems for HR: per intern, latest first. */
+export async function listDiagnostics(days = 7) {
+  const since = new Date(Date.now() - days * 86_400_000);
+  const rows = await FaceDiagnostic.find({ createdAt: { $gte: since }, outcome: { $in: ['FAILED', 'FALLBACK'] } })
+    .sort({ createdAt: -1 })
+    .limit(300)
+    .populate('intern', 'firstName lastName')
+    .lean();
+  return rows.map((r) => ({
+    at: r.createdAt,
+    intern: r.intern,
+    context: r.context,
+    outcome: r.outcome,
+    step: r.step,
+    reason: r.reason ?? null,
+    loadMs: r.loadMs ?? null,
+    device: r.device ?? null,
+    phone: summariseUserAgent(r.userAgent),
+  }));
+}
+
+/** "Android 11 · Chrome 120" style label from a user agent. */
+export function summariseUserAgent(ua?: string): string {
+  if (!ua) return 'Unknown phone';
+  const os = /Android ([\d.]+)/.exec(ua)?.[0] ?? (/iPhone OS ([\d_]+)/.exec(ua) ? `iOS ${/iPhone OS ([\d_]+)/.exec(ua)![1].replace(/_/g, '.')}` : /Windows|Mac OS X|Linux/.exec(ua)?.[0] ?? '');
+  const model = /;\s*([^;)]+?)\s+Build\//.exec(ua)?.[1];
+  const browser = /(EdgA?|SamsungBrowser|OPR|Firefox|CriOS|Chrome|Version)\/([\d]+)/.exec(ua);
+  const name = browser ? ({ Version: 'Safari', CriOS: 'Chrome', EdgA: 'Edge', Edg: 'Edge', OPR: 'Opera' } as Record<string, string>)[browser[1]] ?? browser[1] : '';
+  const inApp = /; wv\)|FBAN|FBAV|Instagram|GSA\//.test(ua) ? ' (in-app browser)' : '';
+  return [model, os, name && `${name} ${browser![2]}`].filter(Boolean).join(' · ') + inApp;
 }

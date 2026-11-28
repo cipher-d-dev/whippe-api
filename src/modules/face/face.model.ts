@@ -13,6 +13,10 @@ export interface IFaceProfile {
   photoKey: string;              // private file in Appwrite storage
   descriptors: number[][];       // 1–3 fingerprints from the enrolment frames
   liveness?: { blink: boolean; real: number; live: number };
+  /** LIVE camera check or a normal PHOTO (the phone couldn't do the live check) */
+  capture?: 'LIVE' | 'PHOTO';
+  /** The live checks (blink, real face) didn't pass, or it was a normal photo: HR checks it by eye */
+  needsVisualCheck?: boolean;
   consentAt: Date;
   submittedAt: Date;
   reviewedBy?: mongoose.Types.ObjectId;
@@ -31,6 +35,8 @@ const faceProfileSchema = new Schema<IFaceProfileDocument>(
     photoKey: { type: String, required: true, select: false },
     descriptors: { type: [[Number]], required: true, select: false },
     liveness: { blink: Boolean, real: Number, live: Number },
+    capture: { type: String, enum: ['LIVE', 'PHOTO'] },
+    needsVisualCheck: Boolean,
     consentAt: { type: Date, required: true },
     submittedAt: { type: Date, required: true },
     reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -43,3 +49,38 @@ const faceProfileSchema = new Schema<IFaceProfileDocument>(
 faceProfileSchema.index({ status: 1, submittedAt: 1 });
 
 export const FaceProfile = mongoose.model<IFaceProfileDocument>('FaceProfile', faceProfileSchema);
+
+// ─── Capture problems on phones ──────────────────────────────────────────────
+export interface IFaceDiagnostic {
+  user: mongoose.Types.ObjectId;
+  intern?: mongoose.Types.ObjectId;
+  context: 'ENROL' | 'CHECK_IN';
+  outcome: 'FAILED' | 'CANCELLED' | 'FALLBACK' | 'SUCCESS';
+  step: string;
+  reason?: string;
+  loadMs?: number;
+  durationMs?: number;
+  attempt?: number;
+  device?: { memoryGb?: number; cores?: number; backend?: string; inAppBrowser?: boolean };
+  userAgent?: string;
+  createdAt: Date;
+}
+const faceDiagnosticSchema = new Schema<IFaceDiagnostic & Document>(
+  {
+    user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    intern: { type: Schema.Types.ObjectId, ref: 'Intern' },
+    context: { type: String, required: true },
+    outcome: { type: String, required: true },
+    step: { type: String, required: true },
+    reason: String,
+    loadMs: Number,
+    durationMs: Number,
+    attempt: Number,
+    device: { memoryGb: Number, cores: Number, backend: String, inAppBrowser: Boolean },
+    userAgent: String,
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+// Kept for 30 days
+faceDiagnosticSchema.index({ createdAt: 1 }, { expireAfterSeconds: 30 * 86_400 });
+export const FaceDiagnostic = mongoose.model<IFaceDiagnostic & Document>('FaceDiagnostic', faceDiagnosticSchema);
