@@ -56,6 +56,21 @@ export async function getMyInternRecordHandler(
   } catch (err) { next(err); }
 }
 
+// ─── PATCH /interns/me ────────────────────────────────────────────────────────
+// The intern updates their own record without needing its ID.
+
+export async function updateMyInternRecordHandler(
+  req: Request, res: Response, next: NextFunction,
+): Promise<void> {
+  try {
+    const { body } = updateInternSchema.parse({ params: { id: 'me' }, body: req.body });
+    const actor = getAuthUser(req);
+    const mine = await internService.getInternByUserId(actor.id);
+    const updated = await internService.updateIntern(String(mine._id), body, actor.role);
+    res.status(200).json({ success: true, message: 'Your details were saved.', data: { intern: updated } });
+  } catch (err) { next(err); }
+}
+
 // ─── GET /interns/:id ─────────────────────────────────────────────────────────
 
 export async function getInternByIdHandler(

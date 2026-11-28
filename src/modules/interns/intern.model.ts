@@ -180,6 +180,8 @@ const internSchema = new Schema<IInternDocument, IInternModel>(
     toJSON: {
       transform(_doc, ret: Record<string, unknown>) {
         ret['__v'] = undefined;
+        // The apps use `id` as well as `_id` (the intern app's profile save broke without it).
+        if (ret['_id'] !== undefined) ret['id'] = String(ret['_id']);
         return ret;
       },
     },

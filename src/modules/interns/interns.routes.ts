@@ -6,6 +6,7 @@ import {
   createInternHandler,
   listInternsHandler,
   getMyInternRecordHandler,
+  updateMyInternRecordHandler,
   getInternByIdHandler,
   updateInternHandler,
   assignDepartmentHandler,
@@ -26,6 +27,7 @@ router.post('/', authorize(Role.HR), createInternHandler);
 
 // ─── Intern: own record (must be before /:id) ─────────────────────────────────
 router.get('/me', authorize(Role.INTERN), getMyInternRecordHandler);
+router.patch('/me', authorize(Role.INTERN), updateMyInternRecordHandler);
 
 // ─── HR, Supervisor, or Intern (permission enforced in controller) ────────────
 router.get('/:id', authorize(Role.HR, Role.SUPERVISOR, Role.INTERN), getInternByIdHandler);
