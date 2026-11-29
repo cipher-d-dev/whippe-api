@@ -2,6 +2,7 @@ import { env } from '../config/env';
 import { Migration } from './migration.model';
 import * as roster2026Nov from './2026-11-roster';
 import * as supervisorReinvite2026Nov from './2026-11-supervisor-reinvite';
+import * as onboardingDetails2026Nov from './2026-11-onboarding-details';
 
 /**
  * One-time data updates, run in order when the API starts.
@@ -13,7 +14,7 @@ import * as supervisorReinvite2026Nov from './2026-11-supervisor-reinvite';
  * - Not until ADMIN_URL is set, so invitation links can't point at the wrong app.
  * - A failure is logged and retried on the next start; the API still starts.
  */
-const MIGRATIONS = [roster2026Nov, supervisorReinvite2026Nov];
+const MIGRATIONS = [roster2026Nov, supervisorReinvite2026Nov, onboardingDetails2026Nov];
 
 export async function runMigrations(): Promise<void> {
   const enabled = env.NODE_ENV === 'production' || process.env['RUN_MIGRATIONS'] === 'true';

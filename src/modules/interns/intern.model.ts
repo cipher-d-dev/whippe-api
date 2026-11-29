@@ -14,6 +14,10 @@ export interface IIntern {
   gender?: 'MALE' | 'FEMALE';
   phone?: string;
   address?: string;
+  // Sensitive: only HR and the intern see these (removed for supervisors).
+  dateOfBirth?: Date;
+  stateOfOrigin?: string;
+  nextOfKin?: { name?: string; relationship?: string; phone?: string };
 
   // ── School / programme information ────────────────────────────────────────
   institution?: string;           // University, polytechnic, etc. (optional for NYSC)
@@ -33,6 +37,27 @@ export interface IIntern {
   receivesAllowance?: boolean;
   startDate?: Date;
   endDate?: Date;
+  /** Where they'd like to work (AIT, Raypower, Faaji, DAAR Corporate); HR decides. */
+  preferredStation?: string;
+
+  /**
+   * The intern's own onboarding form. Records made before it existed have no
+   * `onboarding` and count as already approved.
+   *  - SUBMITTED: waiting for HR (a new intern can't use the app yet)
+   *  - CHANGES_REQUESTED: HR sent it back with a note
+   *  - APPROVED: checked by HR; sensitive details are locked for the intern
+   */
+  onboarding?: {
+    status: 'SUBMITTED' | 'CHANGES_REQUESTED' | 'APPROVED';
+    submittedAt?: Date;
+    reviewedAt?: Date;
+    reviewedBy?: mongoose.Types.ObjectId;
+    note?: string;
+    /** First time HR approved it. Once set, the intern can use the app while later updates wait for review. */
+    approvedAt?: Date;
+  };
+  /** Who changed what, and when (newest last, capped). */
+  changeLog?: { at: Date; by: mongoose.Types.ObjectId; role: string; fields: string[] }[];
 
   // ── Completion (Phase 11) ─────────────────────────────────────────────────
   completedAt?: Date;       // Timestamp HR closed the internship
@@ -140,6 +165,27 @@ const internSchema = new Schema<IInternDocument, IInternModel>(
     },
 
     receivesAllowance: { type: Boolean },
+
+    dateOfBirth: Date,
+    stateOfOrigin: { type: String, trim: true },
+    nextOfKin: {
+      name: { type: String, trim: true },
+      relationship: { type: String, trim: true },
+      phone: { type: String, trim: true },
+    },
+    preferredStation: { type: String, trim: true },
+    onboarding: {
+      status: { type: String, enum: ['SUBMITTED', 'CHANGES_REQUESTED', 'APPROVED'] },
+      submittedAt: Date,
+      reviewedAt: Date,
+      reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+      note: String,
+      approvedAt: Date,
+    },
+    changeLog: {
+      type: [{ _id: false, at: Date, by: { type: Schema.Types.ObjectId, ref: 'User' }, role: String, fields: [String] }],
+      select: false,
+    },
 
     status: {
       type: String,

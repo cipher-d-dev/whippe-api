@@ -93,6 +93,14 @@ export const updateInternSchema = z.object({
       receivesAllowance: z.boolean().nullable().optional(),
       startDate: z.coerce.date().optional(),
       endDate: z.coerce.date().optional(),
+      dateOfBirth: z.coerce.date().optional(),
+      stateOfOrigin: z.string().trim().max(60).optional(),
+      preferredStation: z.string().trim().max(60).optional(),
+      nextOfKin: z.object({
+        name: z.string().trim().max(120).optional(),
+        relationship: z.string().trim().max(60).optional(),
+        phone: z.string().trim().max(30).optional(),
+      }).strict().optional(),
     })
     .strict(),
 });
@@ -123,6 +131,7 @@ export const listInternsSchema = z.object({
   query: z.object({
     status: z.string().optional(),
     internshipType: z.string().optional(),
+    onboarding: z.enum(['SUBMITTED', 'CHANGES_REQUESTED', 'APPROVED']).optional(),
     department: z.string().optional(),
     supervisor: z.string().optional(),
     search: z.string().optional(),

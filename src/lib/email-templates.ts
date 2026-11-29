@@ -644,3 +644,29 @@ export function renderChatNudgeEmail(input: ChatNudgeEmailInput): RenderedEmail 
   ].join('\n');
   return { subject, html, text };
 }
+
+// ─── Intern: please complete your details ────────────────────────────────────
+
+export function renderDetailsNeededEmail(input: { firstName: string; link: string }): RenderedEmail {
+  const subject = `Please complete your details on ${BRAND}`;
+  const html = wrap({
+    preheader: 'HR needs a few more details before you continue using the app.',
+    headingHtml: heading('Please complete your details'),
+    bodyHtml: `
+      ${bodyText(`Hi ${esc(input.firstName)}, HR at ${COMPANY_NAME} now asks every intern and corps member to fill in their own onboarding details: date of birth, state of origin, next of kin, programme dates and preferred station.`)}
+      ${bodyText(`The next time you open ${BRAND}, you'll be asked for anything that's missing. It takes about three minutes. Your details are only seen by HR.`)}
+    `,
+    ctaLabel: 'Complete my details',
+    ctaUrl: input.link,
+    footerNote: `You received this because you're on the internship programme at ${COMPANY_NAME}.`,
+  });
+  const text = [
+    `Hi ${input.firstName},`,
+    '',
+    `HR now asks every intern and corps member to fill in their own onboarding details on ${BRAND}.`,
+    `Open the app to complete them (about three minutes): ${input.link}`,
+    '',
+    `© ${new Date().getFullYear()} ${BRAND} · ${COMPANY_NAME}`,
+  ].join('\n');
+  return { subject, html, text };
+}

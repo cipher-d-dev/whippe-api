@@ -16,5 +16,8 @@ export enum NotificationType {
   BROADCAST = 'BROADCAST',
   FACE_PHOTO_SUBMITTED = 'FACE_PHOTO_SUBMITTED',   // to HR: a reference photo is waiting for approval
   FACE_PHOTO_REVIEWED = 'FACE_PHOTO_REVIEWED',     // to intern: approved, or retake needed
-  CHAT_REPORTED = 'CHAT_REPORTED',                 // to HR: an intern reported a chat with another intern
+  CHAT_REPORTED = 'CHAT_REPORTED',
+  ONBOARDING_SUBMITTED = 'ONBOARDING_SUBMITTED',   // to HR: an intern filled in / updated their details
+  ONBOARDING_REVIEWED = 'ONBOARDING_REVIEWED',     // to intern: approved, or changes requested
+  DETAILS_CHANGE_REQUEST = 'DETAILS_CHANGE_REQUEST', // to HR: intern asks to change locked details                 // to HR: an intern reported a chat with another intern
 }
