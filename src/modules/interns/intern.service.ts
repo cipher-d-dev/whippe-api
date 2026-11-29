@@ -11,6 +11,7 @@ import {
   ListInternsQuery,
   INTERN_PERMITTED_UPDATE_FIELDS,
 } from './intern.schema';
+import { lockedFields, logChange } from './onboarding';
 import { PaginatedResponse } from '../users/user.types';
 import { createNotification } from '../notifications/notification.service';
 import { NotificationType } from '../notifications/notification.types';
@@ -77,6 +78,7 @@ export async function listInterns(
   const filter: Record<string, unknown> = {};
   if (status) filter['status'] = status;
   if (internshipType) filter['internshipType'] = internshipType;
+  if (query.onboarding) filter['onboarding.status'] = query.onboarding;
   if (department && mongoose.isValidObjectId(department)) {
     filter['department'] = new mongoose.Types.ObjectId(department);
   }
@@ -163,6 +165,7 @@ export async function updateIntern(
   id: string,
   input: UpdateInternInput,
   actorRole: Role,
+  actorId?: string,
 ): Promise<IInternDocument> {
   if (!mongoose.isValidObjectId(id)) throw createError('Invalid intern ID.', 400);
 
@@ -178,12 +181,24 @@ export async function updateIntern(
         403,
       );
     }
+    // Details HR has checked are locked; empty ones can still be filled in.
+    const locked = new Set(lockedFields(intern.toJSON()));
+    const current = intern.toJSON() as Record<string, unknown>;
+    const blocked = attempted.filter((f) => locked.has(f) && String(input[f] ?? '') !== String(current[f] ?? ''));
+    if (blocked.length) {
+      throw createError(`HR has checked these details, so they can't be changed here: ${blocked.join(', ')}. Ask HR to change them.`, 403);
+    }
   }
+  const before = intern.toJSON() as Record<string, unknown>;
 
   const { receivesAllowance, ...rest } = input;
   Object.assign(intern, rest);
   if (receivesAllowance === null) intern.receivesAllowance = undefined;
   else if (receivesAllowance !== undefined) intern.receivesAllowance = receivesAllowance;
+  if (actorId) {
+    const changed = Object.keys(input).filter((k) => JSON.stringify(before[k] ?? null) !== JSON.stringify((intern.toJSON() as Record<string, unknown>)[k] ?? null));
+    logChange(intern, actorId, actorRole, changed);
+  }
   await intern.save();
   return intern;
 }

@@ -34,6 +34,6 @@ describe('PATCH /interns/me', () => {
   it('updates the signed-in intern\'s own record', async () => {
     const res = await fetch(`${base}/interns/me`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ course: 'Mass communication', gender: 'MALE' }) });
     expect(res.status).toBe(200);
-    expect((updateIntern as jest.Mock).mock.calls[0]).toEqual(['i1', { course: 'Mass communication', gender: 'MALE' }, 'INTERN']);
+    expect((updateIntern as jest.Mock).mock.calls[0]).toEqual(['i1', { course: 'Mass communication', gender: 'MALE' }, 'INTERN', 'u1']);
   });
 });

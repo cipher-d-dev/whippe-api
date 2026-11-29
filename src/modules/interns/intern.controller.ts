@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import * as internService from './intern.service';
+import { forViewer } from './onboarding';
 import { IInternDocument } from './intern.model';
 import {
   createInternSchema,
@@ -40,7 +41,7 @@ export async function listInternsHandler(
     const { query } = listInternsSchema.parse({ query: req.query });
     const actor = getAuthUser(req);
     const result = await internService.listInterns(query, actor.id, actor.role);
-    res.status(200).json({ success: true, ...result });
+    res.status(200).json({ success: true, ...result, data: result.data.map((i) => forViewer(i, actor.role)) });
   } catch (err) { next(err); }
 }
 
@@ -66,7 +67,7 @@ export async function updateMyInternRecordHandler(
     const { body } = updateInternSchema.parse({ params: { id: 'me' }, body: req.body });
     const actor = getAuthUser(req);
     const mine = await internService.getInternByUserId(actor.id);
-    const updated = await internService.updateIntern(String(mine._id), body, actor.role);
+    const updated = await internService.updateIntern(String(mine._id), body, actor.role, actor.id);
     res.status(200).json({ success: true, message: 'Your details were saved.', data: { intern: updated } });
   } catch (err) { next(err); }
 }
@@ -85,7 +86,7 @@ export async function getInternByIdHandler(
       return;
     }
 
-    res.status(200).json({ success: true, data: { intern } });
+    res.status(200).json({ success: true, data: { intern: forViewer(intern, actor.role) } });
   } catch (err) { next(err); }
 }
 
@@ -106,7 +107,7 @@ export async function updateInternHandler(
       }
     }
 
-    const updated = await internService.updateIntern(params.id, body, actor.role);
+    const updated = await internService.updateIntern(params.id, body, actor.role, actor.id);
     res.status(200).json({ success: true, message: 'Intern record updated.', data: { intern: updated } });
   } catch (err) { next(err); }
 }
