@@ -9,6 +9,7 @@ import { CreateTaskInput, UpdateTaskInput, ListTasksQuery } from './task.schema'
 import { PaginatedResponse } from '../users/user.types';
 import { createNotification } from '../notifications/notification.service';
 import { NotificationType } from '../notifications/notification.types';
+import { supervises } from '../supervisors/supervisor.service';
 
 // ─── Create ───────────────────────────────────────────────────────────────────
 
@@ -30,16 +31,21 @@ export async function createTask(
 
   // Supervisors may only assign tasks to their own interns
   if (actorRole === Role.SUPERVISOR) {
-    if (!intern.supervisor || intern.supervisor.toString() !== (supervisor!._id as mongoose.Types.ObjectId).toString()) {
-      throw createError('You can only assign tasks to your own interns.', 403);
+    if (!supervises(supervisor!, intern)) {
+      throw createError('You can only give tasks to interns in your department(s) or assigned to you.', 403);
     }
   }
 
-  const supervisorId = actorRole === Role.SUPERVISOR
+  // HR creating a task: the intern's named supervisor, else the head of their department.
+  let supervisorId = actorRole === Role.SUPERVISOR
     ? (supervisor!._id as mongoose.Types.ObjectId)
     : intern.supervisor;
+  if (!supervisorId && intern.department) {
+    const head = await Supervisor.findOne({ isActive: true, $or: [{ departments: intern.department }, { department: intern.department }] }).select('_id');
+    supervisorId = head?._id as mongoose.Types.ObjectId | undefined;
+  }
 
-  if (!supervisorId) throw createError('Intern has no assigned supervisor.', 409);
+  if (!supervisorId) throw createError('This intern has no supervisor and no department yet. Assign one on their profile first.', 409);
 
   const task = await Task.create({
     title: input.title,

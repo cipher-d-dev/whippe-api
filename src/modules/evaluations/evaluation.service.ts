@@ -13,6 +13,7 @@ import {
 import { PaginatedResponse } from '../users/user.types';
 import { createNotification } from '../notifications/notification.service';
 import { NotificationType } from '../notifications/notification.types';
+import { supervises } from '../supervisors/supervisor.service';
 
 // ─── Create (supervisor — saved as DRAFT) ────────────────────────────────────
 
@@ -29,8 +30,8 @@ export async function createEvaluation(
   if (!supervisor) throw createError('No supervisor profile found for this account.', 404);
 
   // Supervisor may only evaluate their own assigned interns
-  if (!intern.supervisor || intern.supervisor.toString() !== (supervisor._id as mongoose.Types.ObjectId).toString()) {
-    throw createError('You can only evaluate interns assigned to you.', 403);
+  if (!supervises(supervisor, intern)) {
+    throw createError('You can only evaluate interns in your department(s) or assigned to you.', 403);
   }
 
   return Evaluation.create({

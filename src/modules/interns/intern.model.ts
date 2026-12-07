@@ -18,6 +18,8 @@ export interface IIntern {
   dateOfBirth?: Date;
   stateOfOrigin?: string;
   nextOfKin?: { name?: string; relationship?: string; phone?: string };
+  /** Guarantor, with their NIN (National Identification Number, 11 digits). HR only. */
+  guarantor?: { name?: string; phone?: string; nin?: string; address?: string };
 
   // ── School / programme information ────────────────────────────────────────
   institution?: string;           // University, polytechnic, etc. (optional for NYSC)
@@ -172,6 +174,12 @@ const internSchema = new Schema<IInternDocument, IInternModel>(
       name: { type: String, trim: true },
       relationship: { type: String, trim: true },
       phone: { type: String, trim: true },
+    },
+    guarantor: {
+      name: { type: String, trim: true },
+      phone: { type: String, trim: true },
+      nin: { type: String, trim: true },
+      address: { type: String, trim: true },
     },
     preferredStation: { type: String, trim: true },
     onboarding: {

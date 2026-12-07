@@ -24,7 +24,7 @@ import { NotificationType } from '../notifications/notification.types';
 // ─── Fields ──────────────────────────────────────────────────────────────────
 
 /** Never sent to supervisors. */
-export const SENSITIVE_FIELDS = ['dateOfBirth', 'stateOfOrigin', 'nextOfKin', 'address', 'changeLog'] as const;
+export const SENSITIVE_FIELDS = ['dateOfBirth', 'stateOfOrigin', 'nextOfKin', 'guarantor', 'address', 'changeLog'] as const;
 
 /** An approved intern may still change these themselves. */
 export const ALWAYS_EDITABLE = ['phone', 'address', 'middleName'] as const;
@@ -106,6 +106,13 @@ export const onboardingSchema = z.object({
       endDate: z.coerce.date(),
       preferredStation: text(60),
       nextOfKin: z.object({ name: text(120), relationship: text(60), phone }).strict(),
+      // Optional: not everyone has one yet
+      guarantor: z.object({
+        name: z.string().trim().max(120).optional(),
+        phone: phone.optional().or(z.literal('')),
+        nin: z.string().trim().regex(/^\d{11}$/, 'A NIN is 11 digits').optional().or(z.literal('')),
+        address: z.string().trim().max(300).optional(),
+      }).strict().optional(),
       confirm: z.literal(true, { errorMap: () => ({ message: 'Confirm your details are correct' }) }),
     })
     .strict()
@@ -131,18 +138,22 @@ export const changeRequestSchema = z.object({
 const FORM_FIELDS = [
   'firstName', 'middleName', 'lastName', 'gender', 'dateOfBirth', 'stateOfOrigin', 'phone', 'address',
   'internshipType', 'institution', 'institutionLocation', 'course', 'level', 'stateCode', 'callUpNumber',
-  'startDate', 'endDate', 'preferredStation', 'nextOfKin',
+  'startDate', 'endDate', 'preferredStation', 'nextOfKin', 'guarantor',
 ] as const;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a instanceof Date ? a.toISOString().slice(0, 10) : a ?? null)
   === JSON.stringify(b instanceof Date ? b.toISOString().slice(0, 10) : b ?? null);
-const normalise = (v: unknown) => (v && typeof v === 'object' && !(v instanceof Date) ? { name: (v as Plain).name, relationship: (v as Plain).relationship, phone: (v as Plain).phone } : v);
+/** Compare sub-objects by their filled fields only (Mongoose adds empty keys). */
+const normalise = (v: unknown) => (v && typeof v === 'object' && !(v instanceof Date)
+  ? Object.fromEntries(Object.entries(v as Plain).filter(([k, x]) => k !== '_id' && filled(x)).sort())
+  : v);
 
 /** Fields an intern can't change on their own record right now (filled, approved and sensitive). */
 export function lockedFields(i: Plain | null): string[] {
   if (!i || !everApproved(i)) return [];
   const missing = new Set(missingFields(i).map((f) => f.split('.')[0]));
-  return FORM_FIELDS.filter((f) => !(ALWAYS_EDITABLE as readonly string[]).includes(f) && !missing.has(f) && filled(f === 'nextOfKin' ? i.nextOfKin?.name : i[f]));
+  return FORM_FIELDS.filter((f) => !(ALWAYS_EDITABLE as readonly string[]).includes(f) && !missing.has(f)
+    && filled(f === 'nextOfKin' ? i.nextOfKin?.name : f === 'guarantor' ? i.guarantor?.nin : i[f]));
 }
 
 // ─── Intern side ─────────────────────────────────────────────────────────────

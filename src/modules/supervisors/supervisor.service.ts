@@ -239,8 +239,34 @@ export async function getSupervisorInterns(
   const supervisor = await Supervisor.findById(supervisorId);
   if (!supervisor) throw createError('Supervisor not found.', 404);
 
-  return Intern.find({ supervisor: supervisorId })
+  return Intern.find(supervisedInternsFilter(supervisor))
     .populate('user', 'email status')
     .populate('department', 'name subsidiary')
       .populate('departments', 'name subsidiary');
+}
+
+// ─── Who a supervisor (HOD) is responsible for ───────────────────────────────
+// An HOD supervises interns they're named on, and interns in any department
+// they head. (Interns who fill in their own form usually have no supervisor
+// named yet, so going by department alone left HODs with "no interns".)
+
+type SupervisorLike = { _id: unknown; department?: unknown; departments?: unknown[] };
+
+function departmentsOf(s: SupervisorLike): mongoose.Types.ObjectId[] {
+  const ids = (s.departments?.length ? s.departments : s.department ? [s.department] : []) as unknown[];
+  return ids.map((d) => new mongoose.Types.ObjectId(String((d as { _id?: unknown })?._id ?? d)));
+}
+
+/** A MongoDB filter for the interns this supervisor is responsible for. */
+export function supervisedInternsFilter(s: SupervisorLike): Record<string, unknown> {
+  const depts = departmentsOf(s);
+  const mine = { supervisor: new mongoose.Types.ObjectId(String(s._id)) };
+  return depts.length ? { $or: [mine, { department: { $in: depts } }] } : mine;
+}
+
+/** Whether this supervisor is responsible for this intern. */
+export function supervises(s: SupervisorLike, intern: { supervisor?: unknown; department?: unknown }): boolean {
+  const id = (v: unknown) => String((v as { _id?: unknown })?._id ?? v ?? '');
+  if (intern.supervisor && id(intern.supervisor) === String(s._id)) return true;
+  return !!intern.department && departmentsOf(s).some((d) => String(d) === id(intern.department));
 }
