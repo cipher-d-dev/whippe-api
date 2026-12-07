@@ -19,5 +19,10 @@ export enum NotificationType {
   CHAT_REPORTED = 'CHAT_REPORTED',
   ONBOARDING_SUBMITTED = 'ONBOARDING_SUBMITTED',   // to HR: an intern filled in / updated their details
   ONBOARDING_REVIEWED = 'ONBOARDING_REVIEWED',     // to intern: approved, or changes requested
-  DETAILS_CHANGE_REQUEST = 'DETAILS_CHANGE_REQUEST', // to HR: intern asks to change locked details                 // to HR: an intern reported a chat with another intern
+  DETAILS_CHANGE_REQUEST = 'DETAILS_CHANGE_REQUEST', // to HR: intern asks to change locked details
+  TIME_OFF_REQUESTED = 'TIME_OFF_REQUESTED',       // to HR: an intern asked for time off
+  TIME_OFF_DECIDED = 'TIME_OFF_DECIDED',           // to intern and their supervisor(s)
+  ABSENCE_ALERT = 'ABSENCE_ALERT',                 // to HR: interns missed work without approved time off
+  QUERY_ISSUED = 'QUERY_ISSUED',                   // to intern: a query from HR, or its outcome
+  QUERY_ANSWERED = 'QUERY_ANSWERED',               // to HR: the intern replied to a query
 }
