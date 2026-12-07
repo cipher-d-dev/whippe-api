@@ -1,6 +1,7 @@
 import { deleteExpiredPendingAccounts } from '../modules/users/users.service';
 import { deleteExpiredFaceData } from '../modules/face/face.service';
 import { deleteExpiredChats, sendUnreadNudges } from '../modules/chat/chat.service';
+import { runAbsenceAlerts } from '../modules/timeoff/timeoff.service';
 
 // Run cleanup every 24 hours
 const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -16,6 +17,13 @@ async function runNudges(): Promise<void> {
     if (sent > 0) console.log(`💬  Emailed ${sent} person(s) about unread chat messages`);
   } catch (err) {
     console.error('Chat nudge job error:', err);
+  }
+  // Absence alerts piggyback on this timer; each new missed day is reported to HR once.
+  try {
+    const n = await runAbsenceAlerts();
+    if (n > 0) console.log(`📋  Told HR about ${n} intern(s) with unexplained absences`);
+  } catch (err) {
+    console.error('Absence alert job error:', err);
   }
 }
 

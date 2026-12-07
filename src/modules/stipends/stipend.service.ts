@@ -5,6 +5,8 @@ import { Attendance } from '../attendance/attendance.model';
 import { AttendanceStatus, CheckType } from '../attendance/attendance.types';
 import { getSettings, StipendRule } from '../settings/settings.service';
 import { createError } from '../../middleware/error-handler';
+import { TimeOff, TimeOffStatus } from '../timeoff/timeoff.model';
+import { activeWindow, freeDaysPerWeek, unexplainedDays } from '../timeoff/absence';
 
 /**
  * Stipend report: days worked per intern in a period, and a suggested amount.
@@ -44,6 +46,12 @@ export interface StipendRow {
   lateDays: number;
   fullAmount: number;
   suggestedAmount: number;
+  /** Weekdays on approved time off. Not paid automatically: HR decides. */
+  timeOffDays: number;
+  /** Weekdays missed without approved time off (up to yesterday). */
+  unexplainedDays: number;
+  /** One day's pay × unexplained days. Already left out of suggestedAmount; shown so HR can act. */
+  recommendedCut: number;
 }
 
 export interface StipendReport {
@@ -185,6 +193,17 @@ export async function getStipendReport(query: { from?: string; to?: string }, no
     byIntern.set(k, list);
   }
 
+  const offs = await TimeOff.find({ intern: { $in: ids }, status: TimeOffStatus.APPROVED, startDate: { $lte: to }, endDate: { $gte: from } })
+    .select('intern startDate endDate').lean();
+  const offsBy = new Map<string, { from: Date; to: Date }[]>();
+  for (const t of offs) offsBy.set(String(t.intern), [...(offsBy.get(String(t.intern)) ?? []), { from: t.startDate, to: t.endDate }]);
+  const checkedInBy = new Map<string, Set<string>>();
+  for (const a of attendance) {
+    const s = checkedInBy.get(String(a.intern)) ?? new Set<string>();
+    s.add(isoDay(dayKey(new Date(a.date))));
+    checkedInBy.set(String(a.intern), s);
+  }
+
   const rows: StipendRow[] = interns.map((i) => {
     const type = i.internshipType as InternshipType;
     const rule = rules[type] ?? rules.INTERNSHIP;
@@ -192,6 +211,17 @@ export async function getStipendReport(query: { from?: string; to?: string }, no
     const activeTo = i.endDate && dayKey(new Date(i.endDate)) < to ? dayKey(new Date(i.endDate)) : to;
     const expected = expectedDays(rule, { from, to }, { from: activeFrom, to: activeTo });
     const { worked, flagged, rejected } = classifyDays(byIntern.get(String(i._id)) ?? []);
+    const covered = offsBy.get(String(i._id)) ?? [];
+    let timeOffDays = 0;
+    for (const c of covered) {
+      const a = c.from > activeFrom ? c.from : activeFrom;
+      const b = c.to < activeTo ? c.to : activeTo;
+      if (a <= b) timeOffDays += countWeekdays(a, b);
+    }
+    const win = activeWindow(i as never, from, to, now);
+    const missed = win
+      ? unexplainedDays({ ...win, checkedIn: checkedInBy.get(String(i._id)) ?? new Set(), covered, freePerWeek: freeDaysPerWeek(rule.days) }).length
+      : 0;
     const dept = i.department as unknown as { name?: string } | null;
     const sup = i.supervisor as unknown as { firstName?: string; lastName?: string } | null;
     return {
@@ -210,6 +240,9 @@ export async function getStipendReport(query: { from?: string; to?: string }, no
       lateDays: lateByIntern.get(String(i._id))?.size ?? 0,
       fullAmount: rule.amount,
       suggestedAmount: suggestedAmount(rule, worked, expected),
+      timeOffDays,
+      unexplainedDays: missed,
+      recommendedCut: expected > 0 ? Math.min(rule.amount, Math.round((rule.amount * missed) / expected)) : 0,
     };
   });
 
