@@ -36,8 +36,8 @@ describe('onboarding rules', () => {
   });
 
   it('removes sensitive details for supervisors only', () => {
-    const forSup = forViewer({ ...complete, changeLog: [] }, 'SUPERVISOR') as Record<string, unknown>;
-    for (const k of ['dateOfBirth', 'stateOfOrigin', 'nextOfKin', 'address', 'changeLog']) expect(forSup[k]).toBeUndefined();
+    const forSup = forViewer({ ...complete, guarantor: { nin: '12345678901' }, changeLog: [] }, 'SUPERVISOR') as Record<string, unknown>;
+    for (const k of ['dateOfBirth', 'stateOfOrigin', 'nextOfKin', 'guarantor', 'address', 'changeLog']) expect(forSup[k]).toBeUndefined();
     expect(forSup['phone']).toBe('08031234567');
     expect((forViewer(complete, 'HR') as Record<string, unknown>)['nextOfKin']).toBeDefined();
   });
@@ -51,5 +51,8 @@ describe('onboarding rules', () => {
     expect(paths).toEqual(expect.arrayContaining(['body.endDate', 'body.institution', 'body.course']));
     expect(onboardingSchema.safeParse({ body: { ...complete, confirm: false } }).success).toBe(false);
     expect(onboardingSchema.safeParse({ body: { ...complete, phone: '123', confirm: true } }).success).toBe(false);
+    // Guarantor is optional, but a NIN must be 11 digits
+    expect(onboardingSchema.safeParse({ body: { ...complete, guarantor: { name: 'Mr Ade', nin: '12345678901' }, confirm: true } }).success).toBe(true);
+    expect(onboardingSchema.safeParse({ body: { ...complete, guarantor: { nin: '1234' }, confirm: true } }).success).toBe(false);
   });
 });

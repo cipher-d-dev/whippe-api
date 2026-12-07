@@ -12,6 +12,7 @@ import {
   INTERN_PERMITTED_UPDATE_FIELDS,
 } from './intern.schema';
 import { lockedFields, logChange } from './onboarding';
+import { supervisedInternsFilter } from '../supervisors/supervisor.service';
 import { PaginatedResponse } from '../users/user.types';
 import { createNotification } from '../notifications/notification.service';
 import { NotificationType } from '../notifications/notification.types';
@@ -94,7 +95,8 @@ export async function listInterns(
     if (!supervisorRecord) {
       return { data: [], total: 0, page, limit, totalPages: 0 };
     }
-    filter['supervisor'] = supervisorRecord._id;
+    // Kept in $and so a search ($or) can't widen it
+    filter['$and'] = [...((filter['$and'] as unknown[]) ?? []), supervisedInternsFilter(supervisorRecord)];
   } else if (supervisor && mongoose.isValidObjectId(supervisor)) {
     filter['supervisor'] = new mongoose.Types.ObjectId(supervisor);
   }

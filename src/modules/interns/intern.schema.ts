@@ -101,6 +101,12 @@ export const updateInternSchema = z.object({
         relationship: z.string().trim().max(60).optional(),
         phone: z.string().trim().max(30).optional(),
       }).strict().optional(),
+      guarantor: z.object({
+        name: z.string().trim().max(120).optional(),
+        phone: z.string().trim().max(30).optional(),
+        nin: z.string().trim().regex(/^\d{11}$/, 'A NIN is 11 digits').optional(),
+        address: z.string().trim().max(300).optional(),
+      }).strict().optional(),
     })
     .strict(),
 });
