@@ -129,6 +129,7 @@ export const INTERN_PERMITTED_UPDATE_FIELDS: (keyof UpdateInternInput)[] = [
   'level',
   'stateCode',
   'callUpNumber',
+  'guarantor',
 ];
 
 // ─── List query ───────────────────────────────────────────────────────────────
