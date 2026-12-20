@@ -26,6 +26,9 @@ export interface IAttendance {
 
   // Face check (see modules/face)
   selfieKey?: string;                // private file in Appwrite; served to HR via the API only
+  /** The selfie, kept in the database when Appwrite couldn't take it (e.g. the project was paused). */
+  selfieData?: Buffer;
+  selfieInDb?: boolean;
   faceScore?: number;                // 0–1 similarity to the intern's reference photo
   livenessPassed?: boolean;
   deviceId?: string;                 // random ID the app keeps on the phone
@@ -67,6 +70,8 @@ const attendanceSchema = new Schema<IAttendanceDocument, IAttendanceModel>(
     isLate: { type: Boolean },
 
     selfieKey: { type: String },
+    selfieData: { type: Buffer, select: false },
+    selfieInDb: Boolean,
     faceScore: Number,
     livenessPassed: Boolean,
     deviceId: { type: String, select: false },
@@ -81,7 +86,9 @@ const attendanceSchema = new Schema<IAttendanceDocument, IAttendanceModel>(
       transform(_doc, ret: Record<string, unknown>) {
         ret['__v'] = undefined;
         // Never send the storage key; HR fetches the selfie via /face/checkins/:id/selfie
-        ret['hasSelfie'] = Boolean(ret['selfieKey']);
+        ret['hasSelfie'] = Boolean(ret['selfieKey'] || ret['selfieInDb']);
+        ret['selfieInDb'] = undefined;
+        ret['selfieData'] = undefined;
         ret['selfieKey'] = undefined;
         return ret;
       },

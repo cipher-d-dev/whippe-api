@@ -176,6 +176,7 @@ export async function checkIn(
     flagReasons: flagReasons.length > 0 ? flagReasons : undefined,
     isLate,
     selfieKey: face.selfieKey,
+    ...(face.selfieData ? { selfieData: face.selfieData, selfieInDb: true } : {}),
     faceScore: face.faceScore,
     livenessPassed: face.livenessPassed,
     deviceId: input.deviceId,

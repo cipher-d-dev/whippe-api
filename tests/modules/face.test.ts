@@ -80,6 +80,17 @@ describe('check-in face check', () => {
     expect(out.faceScore).toBeGreaterThan(0.8);
   });
 
+  it('keeps the selfie in the database when Appwrite refuses it, and still checks in', async () => {
+    settings(true);
+    profile(FacePhotoStatus.APPROVED, [ref]);
+    const { uploadPrivateFile } = jest.requireMock('../../src/lib/appwrite');
+    (uploadPrivateFile as jest.Mock).mockRejectedValueOnce(new Error('Project is paused'));
+    const out = await evaluateCheckInFace(internId, live(jitter(ref, 0.1)));
+    expect(out.selfieKey).toBeUndefined();
+    expect(Buffer.isBuffer(out.selfieData)).toBe(true);
+    expect(out.flagReasons).toEqual([]);
+  });
+
   it('flags a different face once the reference is approved', async () => {
     settings(true);
     profile(FacePhotoStatus.APPROVED, [ref]);
@@ -123,6 +134,16 @@ describe('enrolment', () => {
   it('requires consent', () => {
     const parsed = enrolFaceSchema.safeParse({ body: { photo: PHOTO, descriptors: [ref], liveness: { blink: true, real: 1, live: 1 }, consent: false } });
     expect(parsed.success).toBe(false);
+  });
+
+  it('keeps the photo in the database, so a paused Appwrite project cannot block it', async () => {
+    const { uploadPrivateFile } = jest.requireMock('../../src/lib/appwrite');
+    (uploadPrivateFile as jest.Mock).mockClear();
+    await enrolFace('user-1', { photo: PHOTO, descriptors: [ref, jitter(ref, 0.1)], liveness: { blink: true, real: 0.9, live: 0.9 }, consent: true });
+    const update = (FaceProfile.findOneAndUpdate as jest.Mock).mock.calls.at(-1)[1];
+    expect(Buffer.isBuffer(update.$set.photoData)).toBe(true);
+    expect(update.$unset.photoKey).toBe(1);
+    expect(uploadPrivateFile).not.toHaveBeenCalled();
   });
 
   it('saves a clear live photo as waiting for HR', async () => {

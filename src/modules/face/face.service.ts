@@ -59,8 +59,8 @@ export async function enrolFace(userId: string, raw: Omit<EnrolFaceInput, 'captu
     throw createError('Your face photo is already approved. Ask HR if you need to change it.', 409);
   }
 
-  const { buffer, ext } = decodePhoto(input.photo);
-  const photoKey = await uploadPrivateFile(buffer, `face-${intern._id}.${ext}`);
+  // Kept in the database, not Appwrite: a paused Appwrite project stopped interns sending photos.
+  const { buffer } = decodePhoto(input.photo);
   const oldKey = existing?.photoKey;
 
   const now = new Date();
@@ -69,7 +69,7 @@ export async function enrolFace(userId: string, raw: Omit<EnrolFaceInput, 'captu
     {
       $set: {
         status: FacePhotoStatus.PENDING,
-        photoKey,
+        photoData: buffer,
         descriptors: input.descriptors,
         liveness: input.liveness,
         capture: input.capture,
@@ -77,12 +77,12 @@ export async function enrolFace(userId: string, raw: Omit<EnrolFaceInput, 'captu
         consentAt: now,
         submittedAt: now,
       },
-      $unset: { reviewedBy: 1, reviewedAt: 1, rejectionReason: 1 },
+      $unset: { reviewedBy: 1, reviewedAt: 1, rejectionReason: 1, photoKey: 1 },
     },
     { upsert: true, new: true },
   );
 
-  if (oldKey && oldKey !== photoKey) deleteFile(oldKey).catch(() => undefined);
+  if (oldKey) deleteFile(oldKey).catch(() => undefined);
 
   notifyAllHR(
     NotificationType.FACE_PHOTO_SUBMITTED,
@@ -162,22 +162,36 @@ export async function reviewFace(internId: string, input: ReviewFaceInput, hrUse
 
 export async function getFacePhoto(internId: string): Promise<Buffer> {
   if (!mongoose.isValidObjectId(internId)) throw createError('Invalid intern ID.', 400);
-  const p = await FaceProfile.findOne({ intern: internId }).select('+photoKey');
+  const p = await FaceProfile.findOne({ intern: internId }).select('+photoKey +photoData');
+  if (p?.photoData?.length) return p.photoData;
   if (!p?.photoKey) throw createError('No face photo for this intern.', 404);
-  return downloadFile(p.photoKey);
+  return fromStorage(p.photoKey);
 }
 
 export async function getCheckInSelfie(attendanceId: string): Promise<Buffer> {
   if (!mongoose.isValidObjectId(attendanceId)) throw createError('Invalid attendance ID.', 400);
-  const a = await Attendance.findById(attendanceId);
+  const a = await Attendance.findById(attendanceId).select('+selfieData');
+  if (a?.selfieData?.length) return a.selfieData;
   if (!a?.selfieKey) throw createError('No selfie was saved with this check-in.', 404);
-  return downloadFile(a.selfieKey);
+  return fromStorage(a.selfieKey);
 }
 
 // ─── Check-in ─────────────────────────────────────────────────────────────────
 
+/** Reads an older photo from Appwrite, with a clear message when the storage is unavailable. */
+async function fromStorage(key: string): Promise<Buffer> {
+  try {
+    return await downloadFile(key);
+  } catch (err) {
+    console.warn('[face] Appwrite download failed:', err);
+    throw createError("This photo is in file storage, which isn't responding right now (the Appwrite project may be paused). Try again later.", 503);
+  }
+}
+
 export interface CheckInFaceResult {
   selfieKey?: string;
+  /** Set when Appwrite couldn't take the selfie; saved in the database instead. */
+  selfieData?: Buffer;
   faceScore?: number;
   livenessPassed?: boolean;
   flagReasons: string[];
@@ -207,9 +221,14 @@ export async function evaluateCheckInFace(
   const result: CheckInFaceResult = { flagReasons: [] };
   try {
     const { buffer, ext } = decodePhoto(face.photo);
-    result.selfieKey = await uploadPrivateFile(buffer, `checkin-${internId}-${Date.now()}.${ext}`);
+    try {
+      result.selfieKey = await uploadPrivateFile(buffer, `checkin-${internId}-${Date.now()}.${ext}`);
+    } catch (err) {
+      console.warn('[face] Appwrite refused the check-in selfie; keeping it in the database:', err);
+      result.selfieData = buffer;
+    }
   } catch (err) {
-    console.warn('[face] Could not save check-in selfie:', err);
+    console.warn('[face] Could not read the check-in selfie:', err);
   }
 
   result.livenessPassed = face.liveness.blink && face.liveness.real >= MIN_LIVENESS && face.liveness.live >= MIN_LIVENESS;
@@ -240,14 +259,16 @@ export async function deleteExpiredFaceData(now = new Date()): Promise<number> {
   let removed = 0;
   const profiles = await FaceProfile.find({ intern: { $in: ids } }).select('+photoKey');
   for (const p of profiles) {
-    await deleteFile(p.photoKey).catch(() => undefined);
+    if (p.photoKey) await deleteFile(p.photoKey).catch(() => undefined);
     await p.deleteOne();
     removed++;
   }
-  const selfies = await Attendance.find({ intern: { $in: ids }, selfieKey: { $exists: true } });
+  const selfies = await Attendance.find({ intern: { $in: ids }, $or: [{ selfieKey: { $exists: true } }, { selfieInDb: true }] });
   for (const a of selfies) {
     if (a.selfieKey) await deleteFile(a.selfieKey).catch(() => undefined);
     a.selfieKey = undefined;
+    a.selfieData = undefined;
+    a.selfieInDb = undefined;
     await a.save();
     removed++;
   }
