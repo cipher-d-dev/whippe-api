@@ -10,7 +10,10 @@ export enum FacePhotoStatus {
 export interface IFaceProfile {
   intern: mongoose.Types.ObjectId;
   status: FacePhotoStatus;
-  photoKey: string;              // private file in Appwrite storage
+  /** The photo itself, kept in the database (about 50 KB) so a paused Appwrite project can't lose it. */
+  photoData?: Buffer;
+  /** Older photos: private file in Appwrite storage (copied into photoData by a one-time update). */
+  photoKey?: string;
   descriptors: number[][];       // 1–3 fingerprints from the enrolment frames
   liveness?: { blink: boolean; real: number; live: number };
   /** LIVE camera check or a normal PHOTO (the phone couldn't do the live check) */
@@ -32,7 +35,8 @@ const faceProfileSchema = new Schema<IFaceProfileDocument>(
   {
     intern: { type: Schema.Types.ObjectId, ref: 'Intern', required: true, unique: true },
     status: { type: String, enum: Object.values(FacePhotoStatus), required: true, default: FacePhotoStatus.PENDING },
-    photoKey: { type: String, required: true, select: false },
+    photoData: { type: Buffer, select: false },
+    photoKey: { type: String, select: false },
     descriptors: { type: [[Number]], required: true, select: false },
     liveness: { blink: Boolean, real: Number, live: Number },
     capture: { type: String, enum: ['LIVE', 'PHOTO'] },
