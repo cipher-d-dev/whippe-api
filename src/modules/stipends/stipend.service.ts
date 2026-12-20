@@ -220,7 +220,7 @@ export async function getStipendReport(query: { from?: string; to?: string }, no
     }
     const win = activeWindow(i as never, from, to, now);
     const missed = win
-      ? unexplainedDays({ ...win, checkedIn: checkedInBy.get(String(i._id)) ?? new Set(), covered, freePerWeek: freeDaysPerWeek(rule.days) }).length
+      ? unexplainedDays({ ...win, checkedIn: checkedInBy.get(String(i._id)) ?? new Set(), covered, freePerWeek: freeDaysPerWeek(rule.days), holidays: new Set(settings.holidays.map((h) => h.date)) }).length
       : 0;
     const dept = i.department as unknown as { name?: string } | null;
     const sup = i.supervisor as unknown as { firstName?: string; lastName?: string } | null;

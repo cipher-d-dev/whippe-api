@@ -23,8 +23,34 @@ export interface AppSettings {
    * label for HR: the day still counts for the stipend.
    */
   lateAfter: string;
+  /**
+   * Public holidays and other office closures (Lagos dates). Nobody is marked
+   * absent on these days. HR edits the list in Configuration.
+   */
+  holidays: Holiday[];
   updatedAt: string | null;
 }
+
+export interface Holiday { date: string; name: string }
+
+/**
+ * Nigeria's fixed-date public holidays and Easter, from Dec 2026 to the end of
+ * 2027. A holiday on a weekend moves to the next working day (Public Holidays
+ * Act). Eid and Mawlid dates depend on the moon and are announced by the Federal
+ * Government, so HR adds them when they're declared.
+ */
+export const DEFAULT_HOLIDAYS: Holiday[] = [
+  { date: '2026-12-25', name: 'Christmas Day' },
+  { date: '2026-12-28', name: 'Boxing Day (moved from Saturday)' },
+  { date: '2027-01-01', name: "New Year's Day" },
+  { date: '2027-03-26', name: 'Good Friday' },
+  { date: '2027-03-29', name: 'Easter Monday' },
+  { date: '2027-05-03', name: "Workers' Day (moved from Saturday)" },
+  { date: '2027-06-14', name: 'Democracy Day (moved from Saturday)' },
+  { date: '2027-10-01', name: 'Independence Day' },
+  { date: '2027-12-27', name: 'Christmas Day (moved from Saturday)' },
+  { date: '2027-12-28', name: 'Boxing Day (moved from Sunday)' },
+];
 
 /** What the apps show until HR changes it. */
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -40,6 +66,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   faceCheck: { enabled: true, threshold: 0.35 },
   allowance: { INTERNSHIP: false, NYSC_IT: true },
   lateAfter: '10:00', // HR: 10:01am onwards is late
+  holidays: DEFAULT_HOLIDAYS,
   updatedAt: null,
 };
 
@@ -70,6 +97,8 @@ export async function getSettings(): Promise<AppSettings> {
       threshold: doc?.faceCheck?.threshold ?? DEFAULT_SETTINGS.faceCheck.threshold,
     },
     lateAfter: doc?.lateAfter || DEFAULT_SETTINGS.lateAfter,
+    // Until HR saves their own list (even an empty one), the defaults apply.
+    holidays: (doc?.holidays ?? DEFAULT_HOLIDAYS).map((h) => ({ date: h.date, name: h.name })).sort((a, b) => a.date.localeCompare(b.date)),
     updatedAt: doc?.updatedAt ? new Date(doc.updatedAt).toISOString() : null,
   };
 }
@@ -82,6 +111,7 @@ export async function updateSettings(input: UpdateSettingsInput, actorId: string
   if (input.allowance?.INTERNSHIP !== undefined) set['allowance.INTERNSHIP'] = input.allowance.INTERNSHIP;
   if (input.allowance?.NYSC_IT !== undefined) set['allowance.NYSC_IT'] = input.allowance.NYSC_IT;
   if (input.lateAfter) set['lateAfter'] = input.lateAfter;
+  if (input.holidays) set['holidays'] = [...input.holidays].sort((a, b) => a.date.localeCompare(b.date));
   if (input.faceCheck?.threshold !== undefined) set['faceCheck.threshold'] = input.faceCheck.threshold;
   for (const type of ['INTERNSHIP', 'NYSC_IT'] as const) {
     const rule = input.stipend?.[type];

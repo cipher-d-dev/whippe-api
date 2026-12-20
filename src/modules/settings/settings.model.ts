@@ -22,6 +22,8 @@ export interface ISettings {
   allowance?: { INTERNSHIP?: boolean; NYSC_IT?: boolean };
   /** Check-ins after this Lagos time ("HH:MM") are marked Late. */
   lateAfter?: string;
+  /** Days nobody is marked absent. Missing = the built-in Nigerian public holidays. */
+  holidays?: { date: string; name: string }[];
   updatedBy?: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -44,6 +46,7 @@ const settingsSchema = new Schema<ISettingsDocument>(
     faceCheck: { enabled: Boolean, threshold: Number },
     allowance: { INTERNSHIP: Boolean, NYSC_IT: Boolean },
     lateAfter: { type: String },
+    holidays: { type: [{ _id: false, date: String, name: String }], default: undefined },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true },
