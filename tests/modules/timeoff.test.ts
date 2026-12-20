@@ -50,6 +50,17 @@ describe('unexplained absences', () => {
     expect(unexplainedDays({ from, to: d('2026-12-04'), checkedIn, covered, freePerWeek: 1 })).toEqual(['2026-12-03', '2026-12-04']);
   });
 
+  it('skips public holidays', () => {
+    const out = unexplainedDays({ from: d('2026-12-21'), to: d('2027-01-01'), checkedIn: set(), covered: [], freePerWeek: 0, holidays: set('2026-12-25', '2026-12-28', '2027-01-01') });
+    expect(out).toEqual(['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-29', '2026-12-30', '2026-12-31']);
+  });
+
+  it('ships the Nigerian holidays on working days', () => {
+    const { DEFAULT_HOLIDAYS } = jest.requireActual('../../src/modules/settings/settings.service');
+    for (const h of DEFAULT_HOLIDAYS as { date: string }[]) expect([0, 6]).not.toContain(d(h.date).getUTCDay());
+    expect((DEFAULT_HOLIDAYS as { date: string }[]).map((h) => h.date)).toContain('2026-12-25');
+  });
+
   it('only looks at days the intern was expected, up to yesterday', () => {
     const now = new Date('2026-12-09T10:00:00Z'); // Wed in Lagos
     const w = activeWindow({ startDate: d('2026-12-02'), createdAt: new Date('2026-11-01T09:00:00Z') }, from, to, now)!;

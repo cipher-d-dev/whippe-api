@@ -242,6 +242,7 @@ export async function getAbsences(query: { from?: string; to?: string; intern?: 
   if (to.getTime() - from.getTime() > 92 * DAY_MS) throw createError('Choose a period of three months or less.', 400);
 
   const settings = await getSettings();
+  const holidays = new Set(settings.holidays.map((h) => h.date));
   const internFilter: Record<string, unknown> = { status: InternshipStatus.ACTIVE };
   if (query.intern && mongoose.isValidObjectId(query.intern)) internFilter['_id'] = oid(query.intern);
   const interns = await Intern.find(internFilter).populate('department', 'name').lean();
@@ -269,6 +270,7 @@ export async function getAbsences(query: { from?: string; to?: string; intern?: 
       checkedIn: new Set((ciBy.get(String(i._id)) ?? []).map((a) => isoDay(dayKey(new Date(a.date))))),
       covered: (offBy.get(String(i._id)) ?? []).map((t) => ({ from: t.startDate, to: t.endDate })),
       freePerWeek: freeDaysPerWeek(rule.days),
+      holidays,
     });
     if (!days.length) continue;
     const paid = onAllowance(i as never, settings.allowance);

@@ -7,6 +7,7 @@
  *   5 − (monthly days ÷ 4) missed days a week are allowed.
  * - A day with any check-in, even one that failed verification, is not an
  *   absence: that's a check-in problem for HR to correct, not a missed day.
+ * - Public holidays (Configuration) are skipped.
  * - Today isn't counted until it's over.
  */
 
@@ -35,15 +36,17 @@ export function unexplainedDays(opts: {
   checkedIn: Set<string>;
   covered: { from: Date; to: Date }[];
   freePerWeek: number;
+  /** YYYY-MM-DD days the office is closed. */
+  holidays?: Set<string>;
 }): string[] {
-  const { from, to, checkedIn, covered, freePerWeek } = opts;
+  const { from, to, checkedIn, covered, freePerWeek, holidays } = opts;
   const byWeek = new Map<string, { missed: string[]; covered: number }>();
   for (let t = from.getTime(); t <= to.getTime(); t += DAY_MS) {
     const day = new Date(t);
     const wd = day.getUTCDay();
     if (wd === 0 || wd === 6) continue;
     const key = isoDay(day);
-    if (checkedIn.has(key)) continue;
+    if (checkedIn.has(key) || holidays?.has(key)) continue;
     const w = byWeek.get(weekOf(day)) ?? { missed: [], covered: 0 };
     if (covered.some((c) => t >= c.from.getTime() && t <= c.to.getTime())) w.covered++;
     else w.missed.push(key);
